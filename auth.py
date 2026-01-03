@@ -1,3 +1,4 @@
+# auth.py
 import os
 import json
 import hashlib
@@ -8,23 +9,23 @@ AUTH_FILE = "auth.json"
 
 def hash_password(password: str, salt: bytes) -> str:
     """
-    Hash the master password using SHA-256 + salt.
+    Hash the master password using SHA-256 with a salt.
     """
-    pwd_bytes = password.encode("utf-8")
-    return hashlib.sha256(salt + pwd_bytes).hexdigest()
+    return hashlib.sha256(salt + password.encode("utf-8")).hexdigest()
 
 
 def master_password_exists() -> bool:
     """
-    Check if a master password has already been set.
+    Check if the master password file exists.
     """
     return os.path.exists(AUTH_FILE)
 
 
 def set_master_password():
     """
-    Run only on first launch.
-    Asks user to create and confirm a master password.
+    Run on first launch.
+    Ask the user to create and confirm a master password.
+    Save the password hash and salt to auth.json.
     """
     print("=== First Time Setup ===")
 
@@ -42,9 +43,11 @@ def set_master_password():
 
         break
 
+    # Generate a random 16-byte salt
     salt = os.urandom(16)
     password_hash = hash_password(password, salt)
 
+    # Save hash and salt as hex
     data = {
         "salt": salt.hex(),
         "password_hash": password_hash
@@ -58,9 +61,11 @@ def set_master_password():
 
 def verify_master_password() -> bool:
     """
-    Verify user-entered master password against stored hash.
+    Ask the user to enter the master password.
+    Return True if it matches the stored hash, False otherwise.
     """
     if not master_password_exists():
+        # If auth.json doesn't exist, set master password
         set_master_password()
         return True
 
@@ -79,3 +84,18 @@ def verify_master_password() -> bool:
     else:
         print("Incorrect master password.\n")
         return False
+
+
+def get_master_password_salt() -> bytes:
+    """
+    Returns the salt used for the master password as bytes.
+    This is needed to derive encryption keys for stored passwords.
+    """
+    if not master_password_exists():
+        # If no master password, set it first
+        set_master_password()
+
+    with open(AUTH_FILE, "r") as file:
+        data = json.load(file)
+
+    return bytes.fromhex(data["salt"])

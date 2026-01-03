@@ -1,3 +1,4 @@
+# storage.py
 import json
 import os
 
@@ -6,19 +7,28 @@ PASSWORD_FILE = "passwords.json"
 
 def load_passwords() -> dict:
     """
-    Load passwords from file.
-    If file does not exist, return empty dictionary.
+    Load passwords from the JSON file.
+    If the file does not exist or is empty/corrupted, return an empty dictionary.
     """
     if not os.path.exists(PASSWORD_FILE):
         return {}
 
-    with open(PASSWORD_FILE, "r") as file:
-        return json.load(file)
+    try:
+        with open(PASSWORD_FILE, "r") as file:
+            data = json.load(file)
+            # Ensure data is a dictionary
+            if isinstance(data, dict):
+                return data
+            else:
+                return {}
+    except json.JSONDecodeError:
+        # File is empty or invalid JSON
+        return {}
 
 
 def save_passwords(data: dict):
     """
-    Save password data to file.
+    Save the password dictionary to the JSON file.
     """
     with open(PASSWORD_FILE, "w") as file:
         json.dump(data, file, indent=4)
@@ -26,7 +36,7 @@ def save_passwords(data: dict):
 
 def add_entry(service: str, username: str, password: str):
     """
-    Add or update a password entry.
+    Add or update a password entry in storage.
     """
     data = load_passwords()
 

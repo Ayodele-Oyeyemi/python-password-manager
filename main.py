@@ -1,84 +1,97 @@
-import json
-import getpass
-
-from auth import verify_master_password
+# main.py
+from auth import verify_master_password, set_master_password, get_master_password_salt
 from crypto_utils import derive_key, encrypt_text, decrypt_text
-from storage import load_passwords, add_entry, delete_entry
+from storage import load_passwords, save_passwords, add_entry, delete_entry
+from generator import generate_password
 
+# Check if master password exists; if not, set it
+if not verify_master_password():
+    print("No master password found. Let's set one up.")
+    set_master_password()
 
-AUTH_FILE = "auth.json"
+# Load passwords from storage
+passwords = load_passwords()
 
-
-def get_encryption_key(master_password: str) -> bytes:
-    """
-    Load salt from auth.json and derive encryption key.
-    """
-    with open(AUTH_FILE, "r") as file:
-        data = json.load(file)
-
-    salt = bytes.fromhex(data["salt"])
-    return derive_key(master_password, salt)
-
-
-def show_menu():
-    print("\n=== Password Manager ===")
-    print("1. Add password")
-    print("2. View password")
-    print("3. Delete password")
-    print("4. Exit")
-
-
-def main():
-    if not verify_master_password():
-        return
-
-    master_password = getpass.getpass("Re-enter master password to unlock vault: ")
-    key = get_encryption_key(master_password)
-
+def main_menu():
     while True:
-        show_menu()
+        print("\n--- PASSWORD MANAGER ---")
+        print("1. Add password")
+        print("2. View passwords")
+        print("3. Delete password")
+        print("4. Generate password")
+        print("5. Exit")
         choice = input("Choose an option: ").strip()
 
         if choice == "1":
-            service = input("Service name: ").strip()
-            username = input("Username: ").strip()
-            password = getpass.getpass("Password: ")
+            # Add a password manually
+            service = input("Enter service name: ")
+            username = input("Enter username: ")
+            password = input("Enter password: ")
 
-            enc_username = encrypt_text(username, key)
-            enc_password = encrypt_text(password, key)
-
-            add_entry(service, enc_username, enc_password)
-            print("Password saved successfully.")
+            master_password = input("Enter master password to encrypt: ")
+            salt = get_master_password_salt()
+            key = derive_key(master_password, salt=salt)
+            encrypted_password = encrypt_text(password, key)
+            add_entry(service, username, encrypted_password)
+            print(f"Password for {service} saved successfully!")
 
         elif choice == "2":
-            service = input("Service name: ").strip()
-            data = load_passwords()
-
-            if service not in data:
-                print("No password found for this service.")
+            # View saved passwords
+            if not passwords:
+                print("No passwords stored yet.")
                 continue
 
-            enc_username = data[service]["username"]
-            enc_password = data[service]["password"]
+            master_password = input("Enter master password to decrypt: ")
+            salt = get_master_password_salt()
+            key = derive_key(master_password, salt=salt)
 
-            print("\nUsername:", decrypt_text(enc_username, key))
-            print("Password:", decrypt_text(enc_password, key))
+            print("\nStored Passwords:")
+            for service, data in passwords.items():
+                try:
+                    decrypted_password = decrypt_text(data["password"], key)
+                    print(f"{service} - {data['username']} - {decrypted_password}")
+                except:
+                    print(f"{service} - Unable to decrypt (wrong master password?)")
 
         elif choice == "3":
-            service = input("Service name: ").strip()
-
-            if delete_entry(service):
-                print("Password deleted.")
+            # Delete a password entry
+            service = input("Enter service name to delete: ")
+            confirm = input(f"Are you sure you want to delete {service}? (y/n): ").strip().lower()
+            if confirm == "y":
+                delete_entry(service)
+                print(f"{service} deleted successfully!")
             else:
-                print("Service not found.")
+                print("Deletion canceled.")
 
         elif choice == "4":
-            print("Goodbye 👋")
+            # Generate a new password
+            try:
+                length_input = input("Enter password length (default 16): ").strip()
+                length = int(length_input) if length_input else 16
+                password = generate_password(length)
+                print(f"Generated password: {password}")
+
+                use = input("Use this password for a new entry? (y/n): ").strip().lower()
+                if use == "y":
+                    service = input("Enter service name: ")
+                    username = input("Enter username: ")
+                    master_password = input("Enter master password to encrypt: ")
+                    salt = get_master_password_salt()
+                    key = derive_key(master_password, salt=salt)
+                    encrypted_password = encrypt_text(password, key)
+                    add_entry(service, username, encrypted_password)
+                    print("Password saved successfully!")
+                else:
+                    print("Password discarded.")
+            except ValueError:
+                print("Invalid length. Must be a number >= 8.")
+
+        elif choice == "5":
+            print("Exiting password manager. Goodbye!")
             break
 
         else:
-            print("Invalid option. Try again.")
-
+            print("Invalid choice. Please try again.")
 
 if __name__ == "__main__":
-    main()
+    main_menu()
